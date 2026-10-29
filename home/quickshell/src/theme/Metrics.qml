@@ -92,6 +92,22 @@ QtObject {
     property int lockBoxWidth: 340
     property int lockBoxHeight: 220
 
+    // A deliberately tiny rightward-only correction for the lock
+    // screen's own resting right edge (quickshell-lock/LockSurface.qml,
+    // and its two near-identical copies windows/LockAssemblyOverlay.qml/
+    // windows/LockRetreatOverlay.qml) -- confirmed live that the
+    // resting-state right edge (x: root.width exactly) renders visibly
+    // ON the true screen boundary as a thin white seam, while the
+    // equivalent left edge (x: 0) already sits safely off-screen with
+    // no such seam. Not root-caused further than that -- this just
+    // pushes the right edge out by the same small amount the left edge
+    // already gets for free, rather than chasing the actual asymmetry's
+    // source. Only applied to the bars' own resting-edge coordinates,
+    // not the diagonal panels' shared seam vertices (those have to stay
+    // exact for the two panels in a pair to keep tiling against each
+    // other), and not the left edge (already fine).
+    property int lockEdgeBleed: 2
+
     property string fontFamily: "ProggyClean Nerd Font Mono"
     property int fontSizeSmall: 11
     property int fontSizeRegular: 13

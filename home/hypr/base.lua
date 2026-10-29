@@ -41,6 +41,13 @@ hl.config({
         kb_layout = "no",
         follow_mouse = 1,
     },
+    -- Confirmed real on this installed Hyprland version via
+    -- `hyprctl getoption cursor:hide_on_key_press` before adding this --
+    -- hides the cursor the instant a key is pressed, showing it again
+    -- on the next mouse move.
+    cursor = {
+        hide_on_key_press = true,
+    },
 })
 
 -- CONFIRMED: field is `output` (a string), not `name` — fixed after your

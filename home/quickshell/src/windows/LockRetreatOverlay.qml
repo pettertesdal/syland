@@ -91,8 +91,13 @@ PanelWindow {
             strokeColor: Theme.foreground
             strokeWidth: 1
             startX: 0; startY: 0
-            PathLine { x: root.width; y: 0 }
-            PathLine { x: 0; y: root.height }
+            // + Metrics.lockEdgeBleed: same right/bottom-only fix as the
+            // bars (see that property's own comment) -- this file's
+            // panels have no off-screen "unique corner" margin scheme at
+            // all (they're always at rest, no entrance), so every right/
+            // bottom-facing vertex across all four panels needs it.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: 0 }
+            PathLine { x: 0; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: 0; y: 0 }
         }
     }
@@ -104,10 +109,10 @@ PanelWindow {
             fillColor: root.plateFill
             strokeColor: Theme.foreground
             strokeWidth: 1
-            startX: root.width; startY: 0
-            PathLine { x: root.width; y: root.height }
-            PathLine { x: 0; y: root.height }
-            PathLine { x: root.width; y: 0 }
+            startX: root.width + Metrics.lockEdgeBleed; startY: 0
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + Metrics.lockEdgeBleed }
+            PathLine { x: 0; y: root.height + Metrics.lockEdgeBleed }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: 0 }
         }
     }
 
@@ -119,8 +124,8 @@ PanelWindow {
             strokeColor: Theme.foreground
             strokeWidth: 1
             startX: 0; startY: 0
-            PathLine { x: 0; y: root.height }
-            PathLine { x: root.width; y: root.height }
+            PathLine { x: 0; y: root.height + Metrics.lockEdgeBleed }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: 0; y: 0 }
         }
     }
@@ -133,8 +138,8 @@ PanelWindow {
             strokeColor: Theme.foreground
             strokeWidth: 1
             startX: 0; startY: 0
-            PathLine { x: root.width; y: 0 }
-            PathLine { x: root.width; y: root.height }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: 0 }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: 0; y: 0 }
         }
     }
@@ -147,8 +152,11 @@ PanelWindow {
             strokeColor: Theme.foreground
             strokeWidth: 1
             startX: 0; startY: 0
-            PathLine { x: root.width; y: 0 }
-            PathLine { x: root.width; y: root.cy }
+            // + Metrics.lockEdgeBleed: see that property's own comment --
+            // a plain root.width here left a visible seam on the right
+            // edge specifically, unlike the left edge (x: 0) just above.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: 0 }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.cy }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx - root.halfBoxW; y: root.cy + root.tabDepth }
@@ -170,8 +178,9 @@ PanelWindow {
             PathLine { x: root.cx - root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy }
-            PathLine { x: root.width; y: root.cy }
-            PathLine { x: root.width; y: root.height }
+            // + Metrics.lockEdgeBleed: same fix as barTop above.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.cy }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height }
             PathLine { x: 0; y: root.height }
             PathLine { x: 0; y: root.cy }
         }

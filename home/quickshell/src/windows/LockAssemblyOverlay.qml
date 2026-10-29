@@ -255,8 +255,15 @@ PanelWindow {
             strokeColor: Theme.foreground
             strokeWidth: 1
             startX: -root.edgeMargin; startY: -root.edgeMargin
-            PathLine { x: root.width; y: 0 }
-            PathLine { x: 0; y: root.height }
+            // + Metrics.lockEdgeBleed on these two seam vertices: same
+            // right/bottom-only fix as the bars (see that property's own
+            // comment) -- these are the ones NOT already pushed out by
+            // edgeMargin (that's only this panel's own unique corner),
+            // and they render visibly during the retreat animation's
+            // brief window after the bars retreat but before these
+            // diagonal panels do.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: 0 }
+            PathLine { x: 0; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: -root.edgeMargin; y: -root.edgeMargin }
         }
     }
@@ -269,10 +276,12 @@ PanelWindow {
             fillColor: root.plateFill
             strokeColor: Theme.foreground
             strokeWidth: 1
-            startX: root.width; startY: 0
+            // + Metrics.lockEdgeBleed: shared seam vertex with panelTL's
+            // own top-right point above -- must match it exactly.
+            startX: root.width + Metrics.lockEdgeBleed; startY: 0
             PathLine { x: root.width + root.edgeMargin; y: root.height + root.edgeMargin }
-            PathLine { x: 0; y: root.height }
-            PathLine { x: root.width; y: 0 }
+            PathLine { x: 0; y: root.height + Metrics.lockEdgeBleed }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: 0 }
         }
     }
 
@@ -286,7 +295,9 @@ PanelWindow {
             strokeWidth: 1
             startX: 0; startY: 0
             PathLine { x: -root.edgeMargin; y: root.height + root.edgeMargin }
-            PathLine { x: root.width; y: root.height }
+            // + Metrics.lockEdgeBleed: same fix, this panel's own
+            // bottom-right seam vertex (shared with panelTR below).
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: 0; y: 0 }
         }
     }
@@ -301,7 +312,9 @@ PanelWindow {
             strokeWidth: 1
             startX: 0; startY: 0
             PathLine { x: root.width + root.edgeMargin; y: -root.edgeMargin }
-            PathLine { x: root.width; y: root.height }
+            // + Metrics.lockEdgeBleed: shared seam vertex with panelBL's
+            // own bottom-right point above -- must match it exactly.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: 0; y: 0 }
         }
     }
@@ -318,8 +331,11 @@ PanelWindow {
             strokeColor: Theme.foreground
             strokeWidth: 1
             startX: 0; startY: -root.edgeMargin
-            PathLine { x: root.width; y: -root.edgeMargin }
-            PathLine { x: root.width; y: root.cy }
+            // + Metrics.lockEdgeBleed: see that property's own comment --
+            // a plain root.width here left a visible seam on the right
+            // edge specifically, unlike the left edge (x: 0) just above.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: -root.edgeMargin }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.cy }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx - root.halfBoxW; y: root.cy + root.tabDepth }
@@ -344,8 +360,9 @@ PanelWindow {
             PathLine { x: root.cx - root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy }
-            PathLine { x: root.width; y: root.cy }
-            PathLine { x: root.width; y: root.height + root.edgeMargin }
+            // + Metrics.lockEdgeBleed: same fix as barTop above.
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.cy }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + root.edgeMargin }
             PathLine { x: 0; y: root.height + root.edgeMargin }
             PathLine { x: 0; y: root.cy }
         }
