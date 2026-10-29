@@ -11,8 +11,10 @@
 # quickshell.generated (ColorLoader's FileView target), ghostty.generated
 # (included via ghostty's own config-file directive), hyprland.generated.lua
 # (dofile'd from home/hypr/base.lua), colors.toml (symlink to the active
-# theme's own file), state.json (what's currently applied).
-{ pkgs, lib, ... }:
+# theme's own file), state.json (what's currently applied), thunderbird-theme/
+# (an unpacked WebExtension static theme, loaded via a profile "proxy file"
+# below -- see render_thunderbird's own comment).
+{ pkgs, lib, config, ... }:
 let
   themeApply = pkgs.writeShellApplication {
     name = "syland-theme-apply";
@@ -182,6 +184,63 @@ let
         mv "$tmp" "$STATE_DIR/nvim.generated.lua"
       }
 
+      # Thunderbird's real WebExtension theme API (the same one Firefox
+      # lightweight themes use), not a hand-guessed userChrome.css
+      # override -- more stable across Thunderbird updates, and loads
+      # via the "unpacked extension proxy file" convention (this
+      # module's own home.file entries below), so no .xpi
+      # packaging/signing is needed. Color keys confirmed against a
+      # real published theme's manifest.json (dracula/thunderbird), not
+      # guessed. Caveat: unlike every other render_* target, Thunderbird
+      # only re-reads an unpacked theme's manifest.json at its own
+      # startup, not live -- a theme switch while it's already running
+      # updates this file but won't visually apply until Thunderbird is
+      # restarted.
+      render_thunderbird() {
+        local bg="$1" fg="$2" accent="$3"
+        local toolbar popup_highlight tab_selected
+        toolbar=$(mix_hex "$bg" "$fg" 10)
+        popup_highlight=$(mix_hex "$bg" "$accent" 25)
+        tab_selected=$(mix_hex "$bg" "$fg" 15)
+        local dir="$STATE_DIR/thunderbird-theme"
+        mkdir -p "$dir"
+        local tmp; tmp=$(mktemp)
+        jq -nc \
+          --arg frame "$bg" --arg text "$fg" --arg accent "$accent" \
+          --arg toolbar "$toolbar" --arg popup_highlight "$popup_highlight" --arg tab_selected "$tab_selected" \
+          '{
+            manifest_version: 2,
+            name: "syland",
+            version: "1.0",
+            applications: { gecko: { id: "syland-theme@tesdap.syland" } },
+            theme: { colors: {
+              frame: $frame,
+              tab_background_text: $text,
+              tab_text: $text,
+              tab_selected: $tab_selected,
+              tab_line: $accent,
+              toolbar: $toolbar,
+              toolbar_text: $text,
+              toolbar_field: $frame,
+              toolbar_field_text: $text,
+              toolbar_field_border: $accent,
+              toolbar_field_border_focus: $accent,
+              popup: $frame,
+              popup_text: $text,
+              popup_border: $accent,
+              popup_highlight: $popup_highlight,
+              popup_highlight_text: $text,
+              sidebar: $frame,
+              sidebar_text: $text,
+              sidebar_border: $accent,
+              sidebar_highlight: $popup_highlight,
+              sidebar_highlight_text: $text,
+              icons: $text
+            } }
+          }' > "$tmp"
+        mv "$tmp" "$dir/manifest.json"
+      }
+
       render_all() {
         local theme="$1"
         local toml="$THEMES_SRC/$theme/colors.toml"
@@ -198,6 +257,7 @@ let
         render_ghostty "$bg" "$fg" "$accent" "$red" "$green" "$yellow"
         render_hyprland "$bg" "$fg" "$accent"
         render_nvim "$bg" "$fg" "$accent" "$red" "$green" "$yellow"
+        render_thunderbird "$bg" "$fg" "$accent"
 
         ln -sf "$toml" "$STATE_DIR/colors.toml"
         hyprctl reload config-only
@@ -332,9 +392,41 @@ let
   # Same Mocha values as home/themes/mocha/colors.toml, in each target's
   # own generated format -- what's on screen before the panel is ever
   # opened, and identical to what applying that theme for real produces.
+  # This machine's actual current Thunderbird profile dir (confirmed
+  # live against ~/.config/thunderbird/profiles.ini) -- Thunderbird
+  # generates this name randomly per profile, so it isn't something to
+  # derive, just a one-time constant to update by hand if the profile's
+  # ever recreated. Deliberately NOT adopting home-manager's full
+  # programs.thunderbird module here: that would mean home-manager
+  # taking over profile management wholesale, risking the real email
+  # account already configured through Thunderbird's own first-run
+  # wizard. This only ever touches two small, additive files inside
+  # that existing profile.
+  thunderbirdProfile = ".config/thunderbird/a9qnm0k3.default";
 in
 {
   home.packages = [ themeApply ];
+
+  # The "unpacked extension proxy file" technique Firefox/Thunderbird
+  # both support: this file's own name must be the extension's id
+  # (render_thunderbird's own "applications.gecko.id" above), and its
+  # CONTENT is just the absolute path to an unpacked extension
+  # directory -- loaded fresh from there on every Thunderbird startup,
+  # no .xpi packaging/signing needed, and syland-theme-apply can keep
+  # rewriting that directory's manifest.json on every theme switch.
+  home.file."${thunderbirdProfile}/extensions/syland-theme@tesdap.syland".text =
+    "${config.home.homeDirectory}/.config/syland/themes/thunderbird-theme";
+
+  # Read on every Thunderbird startup, applied on top of the profile's
+  # own prefs.js -- auto-activates the proxy-loaded theme above without
+  # needing a manual Add-ons Manager click (extensions.autoDisableScopes
+  # = 0 lets a sideloaded extension auto-enable at all; activeThemeID
+  # selects it specifically, not just makes it available).
+  home.file."${thunderbirdProfile}/user.js".text = ''
+    // managed by syland -- see home/theme-apply.nix
+    user_pref("extensions.autoDisableScopes", 0);
+    user_pref("extensions.activeThemeID", "syland-theme@tesdap.syland");
+  '';
 
   # Idempotent first-run safety net: guarantees the 3 generated files
   # ColorLoader/ghostty/hyprland all expect to be able to read exist even
@@ -366,6 +458,10 @@ in
     comment = "#6c7086", cursorline = "#313244", visual = "#45475a",
     pmenu = "#292c3c", pmenu_sel = "#3c4260",
     diff_add = "#2b3b32", diff_delete = "#3d2b30", diff_change = "#3d3a2b",}
+    EOF
+    mkdir -p "$STATE_DIR/thunderbird-theme"
+    [ -e "$STATE_DIR/thunderbird-theme/manifest.json" ] || cat > "$STATE_DIR/thunderbird-theme/manifest.json" <<'EOF'
+    {"manifest_version":2,"name":"syland","version":"1.0","applications":{"gecko":{"id":"syland-theme@tesdap.syland"}},"theme":{"colors":{"frame":"#1e1e2e","tab_background_text":"#cdd6f4","tab_text":"#cdd6f4","tab_selected":"#38394b","tab_line":"#89b4fa","toolbar":"#2f3041","toolbar_text":"#cdd6f4","toolbar_field":"#1e1e2e","toolbar_field_text":"#cdd6f4","toolbar_field_border":"#89b4fa","toolbar_field_border_focus":"#89b4fa","popup":"#1e1e2e","popup_text":"#cdd6f4","popup_border":"#89b4fa","popup_highlight":"#384361","popup_highlight_text":"#cdd6f4","sidebar":"#1e1e2e","sidebar_text":"#cdd6f4","sidebar_border":"#89b4fa","sidebar_highlight":"#384361","sidebar_highlight_text":"#cdd6f4","icons":"#cdd6f4"}}}
     EOF
     [ -e "$STATE_DIR/hyprland.generated.lua" ] || cat > "$STATE_DIR/hyprland.generated.lua" <<'EOF'
     -- managed by syland -- seeded by home-manager activation
