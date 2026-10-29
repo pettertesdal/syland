@@ -11,10 +11,12 @@
 # quickshell.generated (ColorLoader's FileView target), ghostty.generated
 # (included via ghostty's own config-file directive), hyprland.generated.lua
 # (dofile'd from home/hypr/base.lua), colors.toml (symlink to the active
-# theme's own file), state.json (what's currently applied), thunderbird-theme/
-# (an unpacked WebExtension static theme, loaded via a profile "proxy file"
-# below -- see render_thunderbird's own comment).
-{ pkgs, lib, config, ... }:
+# theme's own file), state.json (what's currently applied),
+# thunderbird-theme.xpi (a packaged WebExtension static theme,
+# force-installed via config/thunderbird-policy.nix's own Enterprise
+# Policy -- see render_thunderbird's own comment for why it's a real
+# .xpi and not a loose directory).
+{ pkgs, lib, ... }:
 let
   themeApply = pkgs.writeShellApplication {
     name = "syland-theme-apply";
@@ -26,6 +28,7 @@ let
       pkgs.coreutils
       pkgs.findutils
       pkgs.systemd
+      pkgs.zip
     ];
     text = ''
       THEMES_SRC="$HOME/.config/syland/themes-src"
@@ -186,32 +189,44 @@ let
 
       # Thunderbird's real WebExtension theme API (the same one Firefox
       # lightweight themes use), not a hand-guessed userChrome.css
-      # override -- more stable across Thunderbird updates, and loads
-      # via the "unpacked extension proxy file" convention (this
-      # module's own home.file entries below), so no .xpi
-      # packaging/signing is needed. Color keys confirmed against a
-      # real published theme's manifest.json (dracula/thunderbird), not
-      # guessed. Caveat: unlike every other render_* target, Thunderbird
-      # only re-reads an unpacked theme's manifest.json at its own
-      # startup, not live -- a theme switch while it's already running
-      # updates this file but won't visually apply until Thunderbird is
-      # restarted.
+      # override -- more stable across Thunderbird updates. Color keys
+      # confirmed against a real published theme's manifest.json
+      # (dracula/thunderbird), not guessed.
+      #
+      # Packaged as a real .xpi (plain zip), not left as a loose
+      # unpacked directory -- confirmed live that the "drop a file in
+      # extensions/" unpacked-proxy-file sideloading technique no
+      # longer works on this Thunderbird version at all (placed
+      # correctly, survived a restart, never showed up in
+      # extensions.json, no error either). config/thunderbird-policy.nix's
+      # own Enterprise Policy force-installs this exact .xpi path
+      # instead -- the mechanism Mozilla still actually supports.
+      #
+      # version is a timestamp, not a fixed "1.0" -- the policy engine
+      # only reinstalls a force_installed extension on Thunderbird's
+      # next startup if the .xpi's own manifest version looks *newer*
+      # than whatever's currently installed, so a fixed version would
+      # mean only the very first theme ever applied actually shows up.
+      #
+      # Caveat: unlike every other render_* target, this still only
+      # takes effect on Thunderbird's own next startup, not live -- a
+      # theme switch while it's already running updates the .xpi file
+      # but won't visually apply until Thunderbird is restarted.
       render_thunderbird() {
         local bg="$1" fg="$2" accent="$3"
         local toolbar popup_highlight tab_selected
         toolbar=$(mix_hex "$bg" "$fg" 10)
         popup_highlight=$(mix_hex "$bg" "$accent" 25)
         tab_selected=$(mix_hex "$bg" "$fg" 15)
-        local dir="$STATE_DIR/thunderbird-theme"
-        mkdir -p "$dir"
-        local tmp; tmp=$(mktemp)
+        local workdir; workdir=$(mktemp -d)
         jq -nc \
           --arg frame "$bg" --arg text "$fg" --arg accent "$accent" \
           --arg toolbar "$toolbar" --arg popup_highlight "$popup_highlight" --arg tab_selected "$tab_selected" \
+          --arg version "$(date +%Y.%m.%d.%H%M%S)" \
           '{
             manifest_version: 2,
             name: "syland",
-            version: "1.0",
+            version: $version,
             applications: { gecko: { id: "syland-theme@tesdap.syland" } },
             theme: { colors: {
               frame: $frame,
@@ -237,8 +252,11 @@ let
               sidebar_highlight_text: $text,
               icons: $text
             } }
-          }' > "$tmp"
-        mv "$tmp" "$dir/manifest.json"
+          }' > "$workdir/manifest.json"
+        local tmp_xpi="$workdir/thunderbird-theme.xpi"
+        (cd "$workdir" && zip -q "$tmp_xpi" manifest.json)
+        mv "$tmp_xpi" "$STATE_DIR/thunderbird-theme.xpi"
+        rm -rf "$workdir"
       }
 
       render_all() {
@@ -400,31 +418,25 @@ let
   # programs.thunderbird module here: that would mean home-manager
   # taking over profile management wholesale, risking the real email
   # account already configured through Thunderbird's own first-run
-  # wizard. This only ever touches two small, additive files inside
-  # that existing profile.
+  # wizard. This only ever touches one small, additive file inside
+  # that existing profile -- the theme .xpi itself is force-installed
+  # by config/thunderbird-policy.nix's own Enterprise Policy instead
+  # (system-level, not something home-manager can place in /etc).
   thunderbirdProfile = ".config/thunderbird/a9qnm0k3.default";
 in
 {
   home.packages = [ themeApply ];
 
-  # The "unpacked extension proxy file" technique Firefox/Thunderbird
-  # both support: this file's own name must be the extension's id
-  # (render_thunderbird's own "applications.gecko.id" above), and its
-  # CONTENT is just the absolute path to an unpacked extension
-  # directory -- loaded fresh from there on every Thunderbird startup,
-  # no .xpi packaging/signing needed, and syland-theme-apply can keep
-  # rewriting that directory's manifest.json on every theme switch.
-  home.file."${thunderbirdProfile}/extensions/syland-theme@tesdap.syland".text =
-    "${config.home.homeDirectory}/.config/syland/themes/thunderbird-theme";
-
   # Read on every Thunderbird startup, applied on top of the profile's
-  # own prefs.js -- auto-activates the proxy-loaded theme above without
-  # needing a manual Add-ons Manager click (extensions.autoDisableScopes
-  # = 0 lets a sideloaded extension auto-enable at all; activeThemeID
-  # selects it specifically, not just makes it available).
+  # own prefs.js -- selects the policy-force-installed theme
+  # (config/thunderbird-policy.nix) as the *active* one. Policy-installed
+  # extensions are already auto-enabled by the policy engine itself
+  # (unlike the old sideloading mechanism this replaced, which needed
+  # extensions.autoDisableScopes=0 for that reason -- no longer
+  # relevant here), but "enabled" and "the selected theme" are still
+  # two different things.
   home.file."${thunderbirdProfile}/user.js".text = ''
     // managed by syland -- see home/theme-apply.nix
-    user_pref("extensions.autoDisableScopes", 0);
     user_pref("extensions.activeThemeID", "syland-theme@tesdap.syland");
   '';
 
@@ -459,10 +471,15 @@ in
     pmenu = "#292c3c", pmenu_sel = "#3c4260",
     diff_add = "#2b3b32", diff_delete = "#3d2b30", diff_change = "#3d3a2b",}
     EOF
-    mkdir -p "$STATE_DIR/thunderbird-theme"
-    [ -e "$STATE_DIR/thunderbird-theme/manifest.json" ] || cat > "$STATE_DIR/thunderbird-theme/manifest.json" <<'EOF'
-    {"manifest_version":2,"name":"syland","version":"1.0","applications":{"gecko":{"id":"syland-theme@tesdap.syland"}},"theme":{"colors":{"frame":"#1e1e2e","tab_background_text":"#cdd6f4","tab_text":"#cdd6f4","tab_selected":"#38394b","tab_line":"#89b4fa","toolbar":"#2f3041","toolbar_text":"#cdd6f4","toolbar_field":"#1e1e2e","toolbar_field_text":"#cdd6f4","toolbar_field_border":"#89b4fa","toolbar_field_border_focus":"#89b4fa","popup":"#1e1e2e","popup_text":"#cdd6f4","popup_border":"#89b4fa","popup_highlight":"#384361","popup_highlight_text":"#cdd6f4","sidebar":"#1e1e2e","sidebar_text":"#cdd6f4","sidebar_border":"#89b4fa","sidebar_highlight":"#384361","sidebar_highlight_text":"#cdd6f4","icons":"#cdd6f4"}}}
+    if [ ! -e "$STATE_DIR/thunderbird-theme.xpi" ]; then
+      SEED_WORKDIR=$(mktemp -d)
+      cat > "$SEED_WORKDIR/manifest.json" <<'EOF'
+    {"manifest_version":2,"name":"syland","version":"2000.01.01.000000","applications":{"gecko":{"id":"syland-theme@tesdap.syland"}},"theme":{"colors":{"frame":"#1e1e2e","tab_background_text":"#cdd6f4","tab_text":"#cdd6f4","tab_selected":"#38394b","tab_line":"#89b4fa","toolbar":"#2f3041","toolbar_text":"#cdd6f4","toolbar_field":"#1e1e2e","toolbar_field_text":"#cdd6f4","toolbar_field_border":"#89b4fa","toolbar_field_border_focus":"#89b4fa","popup":"#1e1e2e","popup_text":"#cdd6f4","popup_border":"#89b4fa","popup_highlight":"#384361","popup_highlight_text":"#cdd6f4","sidebar":"#1e1e2e","sidebar_text":"#cdd6f4","sidebar_border":"#89b4fa","sidebar_highlight":"#384361","sidebar_highlight_text":"#cdd6f4","icons":"#cdd6f4"}}}
     EOF
+      (cd "$SEED_WORKDIR" && ${pkgs.zip}/bin/zip -q thunderbird-theme.xpi manifest.json)
+      mv "$SEED_WORKDIR/thunderbird-theme.xpi" "$STATE_DIR/thunderbird-theme.xpi"
+      rm -rf "$SEED_WORKDIR"
+    fi
     [ -e "$STATE_DIR/hyprland.generated.lua" ] || cat > "$STATE_DIR/hyprland.generated.lua" <<'EOF'
     -- managed by syland -- seeded by home-manager activation
     return { ["col.active_border"] = "rgba(89b4faff)", ["col.inactive_border"] = "rgba(313244ff)" }
