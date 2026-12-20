@@ -306,6 +306,11 @@ let
 							exit 1
 						fi
 						cp "$DEVENVS_DIR/$language.nix" "$repo_path/devenv.nix"
+						# DEVENVS_DIR is a home-manager-deployed Nix store
+						# path -- cp preserves its read-only store mode onto
+						# the copy, so the user can't edit their own
+						# project's devenv.nix without this.
+						chmod u+w "$repo_path/devenv.nix"
 						printf 'use devenv\n' > "$repo_path/.envrc"
 					fi
 

@@ -1,6 +1,8 @@
 { pkgs, nvf, ... }:
 let
-  configModule = {
+  configModule = { lib, ... }: let
+    inherit (lib.generators) mkLuaInline;
+  in {
     config.vim = {
       viAlias = false;
       vimAlias = true;
@@ -40,7 +42,12 @@ let
           enable = true;
           extensions.render-markdown-nvim.enable = true;
         };
-        csharp.enable = true; # DscSimulation and future .NET work
+        csharp = {
+          enable = true; # DscSimulation and future .NET work
+          lsp.servers = [ "roslyn-ls" ];
+          extensions.roslyn-nvim.enable = true;
+          format.type = [ "csharpier" ];
+        };
         rust.enable = true;
         python.enable = true;
         go.enable = true;
@@ -51,6 +58,46 @@ let
         # create), which has two distinct modules and enables both.
         typescript.enable = true;
         java.enable = true;
+      };
+
+      # Auto-registers as an nvim-cmp source since autocomplete.nvim-cmp.enable
+      # is already on above -- no separate wiring needed for that part.
+      snippets.luasnip = {
+        enable = true;
+        customSnippets.snipmate.cs = [
+          { trigger = "sout"; description = "Console.WriteLine"; body = "Console.WriteLine($0);"; }
+          { trigger = "prop"; description = "Auto property"; body = "public $1 $2 { get; set; }"; }
+          { trigger = "ctor"; description = "Constructor"; body = "public $1($2)\n{\n    $0\n}"; }
+          { trigger = "class"; description = "Class with field, ctor, method"; body = "public class $1\n{\n    private readonly $2 _$3;\n\n    public $1($2 $3)\n    {\n        _$3 = $3;\n    }\n\n    public $4 $5()\n    {\n        $0\n    }\n}"; }
+          { trigger = "interface"; description = "Interface"; body = "public interface I$1\n{\n    $2 $3();\n    $0\n}"; }
+          { trigger = "main"; description = "Program with Main"; body = "namespace $1;\n\npublic class Program\n{\n    public static void Main(string[] args)\n    {\n        $0\n    }\n}"; }
+        ];
+      };
+
+      # Keybinds (<leader>db toggle breakpoint, <leader>dc continue,
+      # <leader>dgi/dgo/dgj step into/out/over, <leader>du toggle UI, ...)
+      # come from nvf's own nvim-dap module, not declared here.
+      debugger.nvim-dap = {
+        enable = true;
+        ui.enable = true;
+        adapters.netcoredbg = {
+          type = "executable";
+          command = "${pkgs.netcoredbg}/bin/netcoredbg";
+          args = [ "--interpreter=vscode" ];
+        };
+        configurations.cs = [
+          {
+            type = "netcoredbg";
+            request = "launch";
+            name = "Launch (prompt for dll)";
+            program = mkLuaInline ''
+              function()
+                return vim.fn.input('Path to dll: ', vim.fn.getcwd() .. '/bin/Debug/', 'file')
+              end
+            '';
+            cwd = "\${workspaceFolder}";
+          }
+        ];
       };
 
       # claudecode.nvim: implements the real WebSocket/MCP protocol
@@ -117,6 +164,17 @@ let
           action = ''function() vim.cmd("botright 15split | terminal devenv test") vim.cmd("startinsert") end'';
         }
         {
+          key = "<leader>tr";
+          mode = "n";
+          lua = true;
+          # `scripts.run` isn't a devenv CLI built-in (unlike `test`), so it
+          # has to go through `devenv shell <cmd>` -- devenv's own generic
+          # "run this one-shot command inside the project environment"
+          # invocation -- rather than a bare `devenv run`.
+          desc = "Run project (devenv shell run)";
+          action = ''function() vim.cmd("botright 15split | terminal devenv shell run") vim.cmd("startinsert") end'';
+        }
+        {
           key = "<leader>e";
           mode = "n";
           desc = "File explorer";
@@ -127,6 +185,35 @@ let
           mode = "n";
           desc = "File files";
           action = "<cmd>FzfLua files<cr>";
+        }
+        {
+          key = "<leader>fs";
+          mode = "n";
+          lua = true;
+          desc = "Find snippets for this filetype";
+          action = ''
+            function()
+              local ls = require('luasnip')
+              local avail = ls.available()[vim.bo.filetype] or {}
+              local by_label = {}
+              local entries = {}
+              for _, s in ipairs(avail) do
+                local label = s.trigger .. "\t" .. table.concat(s.description or {}, " ")
+                by_label[label] = s.id
+                table.insert(entries, label)
+              end
+              table.sort(entries)
+              require('fzf-lua').fzf_exec(entries, {
+                prompt = "Snippets> ",
+                actions = {
+                  ["default"] = function(selected)
+                    local id = by_label[selected[1]]
+                    if id then ls.snip_expand(ls.get_id_snippet(id)) end
+                  end,
+                },
+              })
+            end
+          '';
         }
         {
           key = "<leader>gh";

@@ -82,24 +82,38 @@
 	# version is really installed.
 	#
 	# devenv's own snippet is itself "adapted from nix-direnv's own
-	# direnvrc" (its own header comment says so) and keeps the exact same
-	# internal helper name, _nix_direnv_preflight, as nix-direnv's real
-	# direnvrc (direnv/lib/hm-nix-direnv.sh, deployed separately above via
+	# direnvrc" (its own header comment says so) and keeps several of the
+	# exact same internal helper names as nix-direnv's real direnvrc
+	# (direnv/lib/hm-nix-direnv.sh, deployed separately above via
 	# nix-direnv.enable) -- a real, confirmed-live collision: direnv loads
 	# every direnv/lib/*.sh file for every .envrc regardless of which one
 	# a given project's .envrc actually calls, and alphabetically
-	# hm-nix-direnv.sh loads *after* hm-devenv.sh, so its own
-	# _nix_direnv_preflight (which never sets DEVENV_BIN) silently
-	# overwrites devenv's own version of that same-named function. The
-	# result: `use devenv` ends up calling nix-direnv's preflight instead
-	# of its own, DEVENV_BIN stays empty, and direnv aborts with a
-	# cryptic "`: command not found`". Renaming just this file's own copy
-	# of the function (definition and its one call site) to something
-	# that can't collide fixes this without touching the
-	# separately-owned nix-direnv file or depending on load order at all.
+	# hm-nix-direnv.sh loads *after* hm-devenv.sh, so its same-named
+	# functions silently overwrite devenv's own versions of them.
+	# _nix_direnv_preflight was the first one found this way (never sets
+	# DEVENV_BIN, so `use devenv` aborted with a cryptic "`: command not
+	# found`"). _nix_import_env and _nix_export_or_unset are a second,
+	# subtler case of the same collision: nix-direnv's _nix_import_env
+	# treats its argument as a *file path* to eval (`[[ ! -e $profile_rc
+	# ]] && return`), but devenv's use_devenv passes it the actual
+	# env-script *content* as a string -- so once nix-direnv's version
+	# wins the collision, that existence check is always false against a
+	# multi-thousand-character string, and it silently no-ops instead of
+	# applying the real environment. Net effect: direnv reports success
+	# and exports a couple of devenv's own bookkeeping vars, but PATH,
+	# DOTNET_ROOT, and everything else from the actual built shell never
+	# gets applied -- confirmed live via a C# devenv project where dotnet
+	# was simply missing from PATH despite no visible error. Renaming all
+	# three of this file's own copies of these functions (definitions and
+	# call sites) to something that can't collide fixes this without
+	# touching the separately-owned nix-direnv file or depending on load
+	# order at all.
 	xdg.configFile."direnv/lib/hm-devenv.sh".source = pkgs.runCommand "hm-devenv-direnvrc" { } ''
 		${pkgs.devenv}/bin/devenv direnvrc \
-			| sed 's/_nix_direnv_preflight/_devenv_nix_direnv_preflight/g' \
+			| sed \
+				-e 's/_nix_direnv_preflight/_devenv_nix_direnv_preflight/g' \
+				-e 's/_nix_import_env/_devenv_nix_import_env/g' \
+				-e 's/_nix_export_or_unset/_devenv_nix_export_or_unset/g' \
 			> $out
 	'';
 }

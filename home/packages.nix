@@ -15,6 +15,7 @@
     kew
     cliamp
     cava
+    google-chrome
     devenv
     # IntelliJ -- jetbrains.idea-community was discontinued by JetBrains
     # in 2025 (Community/Ultimate unified into one distribution); this is

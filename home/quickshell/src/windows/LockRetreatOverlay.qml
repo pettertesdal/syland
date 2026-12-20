@@ -178,10 +178,17 @@ PanelWindow {
             PathLine { x: root.cx - root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy + root.tabDepth }
             PathLine { x: root.cx + root.halfBoxW; y: root.cy }
-            // + Metrics.lockEdgeBleed: same fix as barTop above.
+            // + Metrics.lockEdgeBleed: same fix as barTop above, extended
+            // to the bottom edge too -- unlike LockSurface.qml/
+            // LockAssemblyOverlay.qml's own copies, this file has no
+            // edgeMargin scheme protecting that edge at all (every panel
+            // here is declared already-at-rest, never off-screen), so a
+            // plain root.height left it exactly on the true screen
+            // boundary -- the same seam as the right edge, just the
+            // bottom one.
             PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.cy }
-            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height }
-            PathLine { x: 0; y: root.height }
+            PathLine { x: root.width + Metrics.lockEdgeBleed; y: root.height + Metrics.lockEdgeBleed }
+            PathLine { x: 0; y: root.height + Metrics.lockEdgeBleed }
             PathLine { x: 0; y: root.cy }
         }
     }

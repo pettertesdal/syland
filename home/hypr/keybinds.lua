@@ -41,9 +41,10 @@ hl.bind(mainMod .. " + 0", hl.dsp.exec_cmd("syland-context toggle-devterm"), { d
 -- first if it's not running, then toggles visibility.
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("syland-mail-toggle"), { description = "Toggle mail" })
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("syland-context open pdf"), { description = "Open context PDF" })
--- ALT + P freed up: syland-context's "notes" subcommand (per-project
--- TODO.md) is retired now that the Taskwarrior panel (SUPER + ALT + T)
--- is the one TODO system.
+-- ALT + P was freed by the same retirement; now used for play/pause.
+-- playerctl talks MPRIS, not MPD directly -- works whether or not
+-- rmpc's own TUI is open, via home/mpd.nix's mpdris2-rs bridge.
+hl.bind(mainMod .. " + ALT + P", hl.dsp.exec_cmd("playerctl play-pause"), { description = "Play/pause music" })
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("syland-context open docs"), { description = "Open context docs (markdown/README)" })
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("qs ipc call notification-center toggle"), { description = "Toggle notification center" })
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("qs ipc call bluetooth-panel toggle"), { description = "Toggle bluetooth panel" })
