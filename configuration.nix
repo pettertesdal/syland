@@ -29,6 +29,7 @@
     ./config/steam.nix
     ./config/thunderbird-policy.nix
     ./config/flatpak.nix
+    ./config/docker.nix
   ];
 
   # This option defines the first version of NixOS you have installed on this particular machine,

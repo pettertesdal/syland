@@ -28,5 +28,6 @@
     thunderbird
     taskwarrior3
     wireshark-cli
+    discord
   ];
 }
